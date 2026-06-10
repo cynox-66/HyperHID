@@ -1,0 +1,7 @@
+[workspace]
+members = [
+    "protocol",
+    "windows-agent",
+    "mac-agent"
+]
+resolver = "2"
