@@ -1,0 +1,1 @@
+/Users/devjaiswal/Desktop/mouse\ software/HyperHID/target/debug/windows-agent: /Users/devjaiswal/Desktop/mouse\ software/HyperHID/protocol/src/lib.rs /Users/devjaiswal/Desktop/mouse\ software/HyperHID/windows-agent/src/main.rs
