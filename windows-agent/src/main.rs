@@ -9,10 +9,10 @@ use tokio::net::UdpSocket;
 use tokio::time;
 
 #[derive(Parser, Debug)]
-#[command(author, version, about, long_about = None)]
+#[command(author, version, about = "HyperHID Windows Agent — Phase 2 network probe")]
 struct Args {
     /// Target host IP (e.g. 192.168.1.5)
-    #[arg(short, long)]
+    #[arg(short = 'H', long)]
     host: String,
 
     /// Target port
@@ -26,7 +26,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     // Bind to any local port
     let socket = Arc::new(UdpSocket::bind("0.0.0.0:0").await?);
-    let target_addr: SocketAddr = format!("{}:{}", args.host, args.port).parse()?;
+    let target_addr: SocketAddr = format!("{}:{}", args.host, args.port)
+        .parse()
+        .map_err(|e| format!("Invalid target address '{}:{}': {}", args.host, args.port, e))?;
     
     println!("HyperHID Windows Agent (Phase 2) started.");
     println!("Target Mac Agent: {}", target_addr);
@@ -45,18 +47,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         let mut buf = [0u8; 1024];
         loop {
-            if let Ok((len, addr)) = socket_recv.recv_from(&mut buf).await {
-                if let Ok(Packet::PingRequest { timestamp_us }) = Packet::deserialize(&buf[..len]) {
-                    pings_recv.fetch_add(1, Ordering::Relaxed);
-                    
-                    let resp = Packet::PingResponse { timestamp_us };
-                    if let Ok(bytes) = resp.serialize() {
-                        if socket_recv.send_to(&bytes, addr).await.is_ok() {
-                            pings_sent.fetch_add(1, Ordering::Relaxed);
-                        } else {
-                            errs_recv.fetch_add(1, Ordering::Relaxed);
+            match socket_recv.recv_from(&mut buf).await {
+                Ok((len, addr)) => {
+                    match Packet::deserialize(&buf[..len]) {
+                        Ok(Packet::PingRequest { timestamp_us }) => {
+                            pings_recv.fetch_add(1, Ordering::Relaxed);
+                            
+                            let resp = Packet::PingResponse { timestamp_us };
+                            if let Ok(bytes) = resp.serialize() {
+                                if socket_recv.send_to(&bytes, addr).await.is_ok() {
+                                    pings_sent.fetch_add(1, Ordering::Relaxed);
+                                } else {
+                                    errs_recv.fetch_add(1, Ordering::Relaxed);
+                                }
+                            }
+                        }
+                        Ok(_) => {
+                            // Ignore non-ping packets (shouldn't happen in Phase 2)
+                        }
+                        Err(_) => {
+                            // Malformed packet — silently drop
                         }
                     }
+                }
+                Err(e) => {
+                    eprintln!("[ERROR] recv_from failed: {}", e);
                 }
             }
         }
@@ -83,11 +98,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    // Main loop: 1000Hz mouse generation
+    // Pre-create RNG outside the hot loop to avoid per-iteration overhead
+    let mut rng = rand::thread_rng();
+
+    // Main loop: 1000Hz simulated mouse generation
     loop {
         interval.tick().await;
 
-        let mut rng = rand::thread_rng();
         let dx: i16 = rng.gen_range(-5..=5);
         let dy: i16 = rng.gen_range(-5..=5);
 

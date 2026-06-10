@@ -5,6 +5,6 @@ edition = "2021"
 
 [dependencies]
 protocol = { path = "../protocol" }
-tokio = { version = "1.32", features = ["rt-multi-thread", "macros", "net", "time"] }
+tokio = { version = "1.32", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
 clap = { version = "4.4", features = ["derive"] }
 rand = "0.8.5"
